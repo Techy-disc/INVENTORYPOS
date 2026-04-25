@@ -1,0 +1,631 @@
+{% extends "base.html" %}
+{% block title %} — Transactions{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <h2 class="page-title">Transaction History</h2>
+    <p class="page-sub">View, edit, delete, and reprint all purchase and sales records.</p>
+  </div>
+  <a href="/inventory/api/transactions/export" class="btn btn-outline">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+    Export CSV
+  </a>
+</div>
+
+<!-- Summary strip -->
+<div class="stats-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:0;gap:12px;">
+  <div class="stat-card">
+    <span class="stat-label">Total Purchases (IN)</span>
+    <div class="stat-bottom">
+      <span class="stat-value" style="color:#10b981;">{{ total_in }}</span>
+      <span class="stat-trend up">units received</span>
+    </div>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">Total Sales (OUT)</span>
+    <div class="stat-bottom">
+      <span class="stat-value" style="color:#ef4444;">{{ total_out }}</span>
+      <span class="stat-trend down">units sold</span>
+    </div>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">Total Revenue</span>
+    <div class="stat-bottom">
+      <span class="stat-value">${{ "%.2f"|format(total_revenue) }}</span>
+      <span class="stat-trend up">from sales</span>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="tx-toolbar">
+    <div class="tab-group">
+      <button class="tab-btn active" onclick="filterTx('all', this)">All</button>
+      <button class="tab-btn" onclick="filterTx('IN', this)">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+        Purchases
+      </button>
+      <button class="tab-btn" onclick="filterTx('OUT', this)">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+        Sales
+      </button>
+    </div>
+    <div class="tx-range">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
+      {{ transactions|length }} records
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th style="width:56px;">Type</th>
+          <th style="width:110px;">Date &amp; Time</th>
+          <th style="width:130px;">Invoice #</th>
+          <th>Part</th>
+          <th>Brand / Model</th>
+          <th>Vehicle</th>
+          <th class="text-center" style="width:44px;">Qty</th>
+          <th class="text-right" style="width:80px;">Amount</th>
+          <th style="width:100px;">Customer</th>
+          <th>Notes</th>
+          <th class="text-right" style="width:140px;">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="txBody">
+        {% for t in transactions %}
+        {% set prev_invoice = transactions[loop.index0 - 1].invoice_number if loop.index0 > 0 else '' %}
+        {% set same_invoice = (t.invoice_number and t.invoice_number == prev_invoice) %}
+        <tr data-type="{{ t.type }}" 
+            data-id="{{ t.id }}" 
+            data-invoice="{{ t.invoice_number or '' }}"
+            style="{% if t.type=='IN' %}background-color:#f7fef9;{% else %}background-color:#fff8f8;{% endif %}{% if same_invoice %}border-top:1px dashed #e2e8f0 !important;{% endif %}">
+          <td>
+            <span class="badge {% if t.type=='IN' %}badge-green{% else %}badge-red{% endif %}" style="font-weight:700;">
+              {% if t.type=='IN' %}
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+              IN
+              {% else %}
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+              OUT
+              {% endif %}
+            </span>
+          </td>
+          <td><span class="td-ts">{{ t.date[:16].replace('T',' ') }}</span></td>
+          <td>
+            {% if t.invoice_number %}
+            <span class="td-mono" style="font-size:.75rem;color:var(--slate-500);font-weight:600;">{{ t.invoice_number }}</span>
+            {% else %}
+            <span style="color:var(--slate-300);">—</span>
+            {% endif %}
+          </td>
+          <td><span class="td-name">{{ t.part_name or '—' }}</span></td>
+          <td>
+            {% if t.brand or t.part_model %}
+            <span style="font-weight:600;font-size:.8rem;color:var(--slate-800);">{{ t.brand or '—' }}</span>
+            {% if t.part_model %}<div style="font-size:.7rem;color:var(--slate-400);font-family:monospace;">{{ t.part_model }}</div>{% endif %}
+            {% else %}<span style="color:var(--slate-300);">—</span>{% endif %}
+          </td>
+          <td>
+            {% if t.vehicle_make %}
+            <span style="font-size:.78rem;font-weight:600;color:var(--slate-700);">{{ t.vehicle_year }} {{ t.vehicle_make }}</span>
+            <div style="font-size:.7rem;color:var(--slate-400);">{{ t.vehicle_model }}</div>
+            {% else %}<span style="color:var(--slate-300);">—</span>{% endif %}
+          </td>
+          <td class="text-center">
+            <span class="qty-badge" style="{% if t.type=='IN' %}background:#dcfce7;color:#166534;{% else %}background:#fee2e2;color:#991b1b;{% endif %}">
+              {% if t.type=='OUT' %}-{% endif %}{{ t.quantity }}
+            </span>
+          </td>
+          <td class="text-right">
+            {% if t.type=='OUT' %}
+            <span class="td-price" style="color:#dc2626;font-weight:700;">${{ "%.2f"|format(t.amount) }}</span>
+            {% else %}
+            <span style="color:var(--slate-400);">—</span>
+            {% endif %}
+          </td>
+          <td style="font-size:.78rem;color:var(--slate-600);">{{ t.customer_name or '—' }}</td>
+          <td><span class="td-notes" style="font-size:.75rem;">{{ t.notes[:30] }}{% if t.notes and t.notes|length > 30 %}...{% endif %}</span></td>
+          <td class="text-right">
+            <div class="row-actions">
+              {% if t.type=='OUT' %}
+              <button class="btn btn-xs btn-outline tx-print-btn" 
+                      data-invoice="{{ t.invoice_number or '' }}"
+                      onclick="printTransaction('{{ t.id }}')" 
+                      title="Print Invoice">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></svg>
+                Print
+              </button>
+              {% endif %}
+              <button class="btn btn-xs btn-outline" onclick="editTransaction('{{ t.id }}')" title="Edit">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
+                Edit
+              </button>
+              <button class="btn-icon" onclick="deleteTransaction('{{ t.id }}', this)" title="Delete" style="color:var(--red-500);">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+              </button>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="11" class="empty-msg">No transactions recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Edit Transaction Modal -->
+<div id="editTxModal" class="modal-overlay hidden">
+  <div class="modal-backdrop" onclick="closeModal('editTxModal')"></div>
+  <div class="modal-box" style="max-width:720px;">
+    <div class="modal-header">
+      <h3 class="modal-title" id="editModalTitle">Edit Transaction</h3>
+      <button class="modal-close" onclick="closeModal('editTxModal')">&times;</button>
+    </div>
+    
+    <!-- Single Transaction Edit -->
+    <form class="modal-body" id="singleTxForm" onsubmit="submitEditTransaction(event)" style="display:none;">
+      <input type="hidden" id="editTxId" />
+      
+      <div class="form-group">
+        <label class="form-label">Transaction Type</label>
+        <input type="text" id="editTxType" class="form-input" readonly style="background:var(--slate-100);" />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Part Name</label>
+        <input type="text" id="editTxPart" class="form-input" readonly style="background:var(--slate-100);" />
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Quantity *</label>
+          <input type="number" id="editTxQty" name="quantity" class="form-input" min="1" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Amount ($) *</label>
+          <input type="number" id="editTxAmount" name="amount" class="form-input" min="0" step="0.01" required />
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Customer Name</label>
+          <input type="text" id="editTxCustomer" name="customer_name" class="form-input" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Contact Number</label>
+          <input type="tel" id="editTxContact" name="contact_number" class="form-input" />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Notes</label>
+        <textarea id="editTxNotes" name="notes" class="form-input" rows="3" style="resize:vertical;"></textarea>
+      </div>
+
+      <button type="submit" class="form-submit">Save Changes</button>
+    </form>
+
+    <!-- Invoice Edit (Multiple Items) -->
+    <div class="modal-body" id="invoiceEditForm" style="display:none;">
+      <input type="hidden" id="editInvoiceNumber" />
+      
+      <div style="background:var(--blue-50);padding:12px;border-radius:6px;margin-bottom:16px;">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+          <span style="font-weight:700;color:var(--blue-700);">Invoice Editor</span>
+        </div>
+        <p style="font-size:.8rem;color:var(--blue-600);">Add, remove, or modify items in this invoice. Changes affect inventory automatically.</p>
+      </div>
+
+      <div class="form-row" style="margin-bottom:16px;">
+        <div class="form-group">
+          <label class="form-label">Customer Name</label>
+          <input type="text" id="invoiceCustomer" class="form-input" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Contact Number</label>
+          <input type="tel" id="invoiceContact" class="form-input" />
+        </div>
+      </div>
+
+      <div style="margin-bottom:16px;">
+        <label class="form-label">Items in Invoice</label>
+        <div id="invoiceItemsList" style="border:1px solid var(--slate-200);border-radius:6px;overflow:hidden;">
+          <!-- Items will be rendered here -->
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;margin-bottom:16px;">
+        <button type="button" class="btn btn-outline" onclick="showAddItemToInvoice()" style="flex:1;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+          Add Item to Invoice
+        </button>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Notes</label>
+        <textarea id="invoiceNotes" class="form-input" rows="2" style="resize:vertical;"></textarea>
+      </div>
+
+      <div style="display:flex;gap:8px;justify-content:flex-end;padding-top:16px;border-top:1px solid var(--slate-200);">
+        <button type="button" class="btn btn-outline" onclick="closeModal('editTxModal')">Cancel</button>
+        <button type="button" class="btn btn-primary" onclick="submitInvoiceEdit()">Save Invoice Changes</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add Item to Invoice Modal -->
+<div id="addItemModal" class="modal-overlay hidden">
+  <div class="modal-backdrop" onclick="closeModal('addItemModal')"></div>
+  <div class="modal-box" style="max-width:480px;">
+    <div class="modal-header">
+      <h3 class="modal-title">Add Item to Invoice</h3>
+      <button class="modal-close" onclick="closeModal('addItemModal')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Search Part</label>
+        <input type="text" id="searchPartInput" class="form-input" placeholder="Type part name..." oninput="searchPartsForInvoice(this.value)" />
+      </div>
+      <div id="partSearchResults" style="max-height:300px;overflow-y:auto;border:1px solid var(--slate-200);border-radius:6px;margin-top:8px;">
+        <p style="text-align:center;padding:20px;color:var(--slate-400);font-size:.85rem;">Start typing to search parts...</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/cart.js') }}"></script>
+<script>
+// Hide duplicate print buttons for same invoice
+document.addEventListener('DOMContentLoaded', () => {
+  const seenInvoices = new Set();
+  document.querySelectorAll('.tx-print-btn').forEach(btn => {
+    const invoice = btn.dataset.invoice;
+    if (invoice && seenInvoices.has(invoice)) {
+      btn.style.visibility = 'hidden';
+    } else if (invoice) {
+      seenInvoices.add(invoice);
+    }
+  });
+});
+
+let invoiceItems = [];
+let allParts = [];
+
+function filterTx(type, btn) {
+  document.querySelectorAll('.tab-btn').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('#txBody tr[data-type]').forEach(row => {
+    row.style.display = (type === 'all' || row.dataset.type === type) ? '' : 'none';
+  });
+}
+
+function editTransaction(txId) {
+  fetch(`/inventory/api/transactions/${txId}`)
+    .then(r => r.json())
+    .then(res => {
+      if (!res.success) {
+        showToast(res.error || 'Failed to load transaction', true);
+        return;
+      }
+      
+      if (res.has_invoice && res.invoice_items.length > 0) {
+        // Show invoice editor
+        showInvoiceEditor(res);
+      } else {
+        // Show single transaction editor
+        showSingleTransactionEditor(res.transaction);
+      }
+    })
+    .catch(err => {
+      showToast('Network error: ' + err.message, true);
+    });
+}
+
+function showSingleTransactionEditor(tx) {
+  document.getElementById('editModalTitle').textContent = 'Edit Transaction';
+  document.getElementById('singleTxForm').style.display = 'block';
+  document.getElementById('invoiceEditForm').style.display = 'none';
+  
+  document.getElementById('editTxId').value = tx.id;
+  document.getElementById('editTxType').value = tx.type === 'IN' ? 'Purchase (Stock IN)' : 'Sale (Stock OUT)';
+  document.getElementById('editTxPart').value = tx.part_name || 'Unknown Part';
+  document.getElementById('editTxQty').value = tx.quantity;
+  document.getElementById('editTxAmount').value = parseFloat(tx.amount).toFixed(2);
+  document.getElementById('editTxCustomer').value = tx.customer_name || '';
+  document.getElementById('editTxContact').value = tx.contact_number || '';
+  document.getElementById('editTxNotes').value = tx.notes || '';
+  openModal('editTxModal');
+}
+
+function showInvoiceEditor(data) {
+  document.getElementById('editModalTitle').textContent = `Edit Invoice: ${data.transaction.invoice_number}`;
+  document.getElementById('singleTxForm').style.display = 'none';
+  document.getElementById('invoiceEditForm').style.display = 'block';
+  
+  document.getElementById('editInvoiceNumber').value = data.transaction.invoice_number;
+  document.getElementById('invoiceCustomer').value = data.transaction.customer_name || '';
+  document.getElementById('invoiceContact').value = data.transaction.contact_number || '';
+  document.getElementById('invoiceNotes').value = data.transaction.notes || '';
+  
+  invoiceItems = data.invoice_items.map(item => ({
+    id: item.id,
+    part_id: item.part_id,
+    part_name: item.part_name,
+    quantity: parseInt(item.quantity),
+    unit_price: parseFloat(item.amount) / parseInt(item.quantity),
+    amount: parseFloat(item.amount),
+    available_qty: parseInt(item.available_qty) + parseInt(item.quantity) // Current stock + what's in this transaction
+  }));
+  
+  renderInvoiceItems();
+  openModal('editTxModal');
+}
+
+function renderInvoiceItems() {
+  const container = document.getElementById('invoiceItemsList');
+  
+  if (invoiceItems.length === 0) {
+    container.innerHTML = '<p style="text-align:center;padding:20px;color:var(--slate-400);">No items in invoice</p>';
+    return;
+  }
+  
+  container.innerHTML = invoiceItems.map((item, idx) => `
+    <div style="padding:12px;border-bottom:1px solid var(--slate-200);display:flex;align-items:center;gap:12px;">
+      <div style="flex:1;">
+        <div style="font-weight:600;color:var(--slate-800);margin-bottom:4px;">${item.part_name}</div>
+        <div style="font-size:.75rem;color:var(--slate-500);">Available: ${item.available_qty} units</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <input type="number" value="${item.quantity}" min="1" max="${item.available_qty}"
+               onchange="updateInvoiceItemQty(${idx}, this.value)"
+               style="width:70px;padding:6px 8px;border:1px solid var(--slate-300);border-radius:4px;text-align:center;">
+        <span style="color:var(--slate-400);font-size:.85rem;">×</span>
+        <input type="number" value="${item.unit_price.toFixed(2)}" min="0" step="0.01"
+               onchange="updateInvoiceItemPrice(${idx}, this.value)"
+               style="width:90px;padding:6px 8px;border:1px solid var(--slate-300);border-radius:4px;text-align:right;">
+        <span style="font-weight:700;color:var(--slate-800);min-width:80px;text-align:right;">$${item.amount.toFixed(2)}</span>
+        <button class="btn-icon" onclick="removeInvoiceItem(${idx})" title="Remove" style="color:var(--red-500);">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+    </div>
+  `).join('');
+  
+  // Add total row
+  const total = invoiceItems.reduce((sum, item) => sum + item.amount, 0);
+  container.innerHTML += `
+    <div style="padding:12px;background:var(--slate-50);font-weight:700;display:flex;justify-content:space-between;">
+      <span>Grand Total:</span>
+      <span style="color:var(--blue-600);font-size:1.1rem;">$${total.toFixed(2)}</span>
+    </div>
+  `;
+}
+
+function updateInvoiceItemQty(idx, newQty) {
+  const qty = parseInt(newQty) || 1;
+  const item = invoiceItems[idx];
+  
+  if (qty > item.available_qty) {
+    showToast(`Only ${item.available_qty} units available`, true);
+    renderInvoiceItems();
+    return;
+  }
+  
+  if (qty < 1) {
+    showToast('Quantity must be at least 1', true);
+    renderInvoiceItems();
+    return;
+  }
+  
+  item.quantity = qty;
+  item.amount = item.unit_price * qty;
+  renderInvoiceItems();
+}
+
+function updateInvoiceItemPrice(idx, newPrice) {
+  const price = parseFloat(newPrice) || 0;
+  const item = invoiceItems[idx];
+  
+  if (price < 0) {
+    showToast('Price cannot be negative', true);
+    renderInvoiceItems();
+    return;
+  }
+  
+  item.unit_price = price;
+  item.amount = price * item.quantity;
+  renderInvoiceItems();
+}
+
+function removeInvoiceItem(idx) {
+  if (!confirm('Remove this item from the invoice?')) return;
+  invoiceItems.splice(idx, 1);
+  renderInvoiceItems();
+}
+
+function showAddItemToInvoice() {
+  // Load all available parts
+  fetch('/inventory/api/search/parts')
+    .then(r => r.json())
+    .then(parts => {
+      allParts = parts.filter(p => p.status === 'available' && parseInt(p.quantity) > 0);
+      document.getElementById('searchPartInput').value = '';
+      document.getElementById('partSearchResults').innerHTML = '<p style="text-align:center;padding:20px;color:var(--slate-400);font-size:.85rem;">Start typing to search parts...</p>';
+      openModal('addItemModal');
+    });
+}
+
+function searchPartsForInvoice(query) {
+  if (!query || query.length < 2) {
+    document.getElementById('partSearchResults').innerHTML = '<p style="text-align:center;padding:20px;color:var(--slate-400);font-size:.85rem;">Start typing to search parts...</p>';
+    return;
+  }
+  
+  const q = query.toLowerCase();
+  const results = allParts.filter(p => 
+    p.name.toLowerCase().includes(q) || 
+    (p.brand && p.brand.toLowerCase().includes(q)) ||
+    (p.part_model && p.part_model.toLowerCase().includes(q))
+  ).slice(0, 10);
+  
+  if (results.length === 0) {
+    document.getElementById('partSearchResults').innerHTML = '<p style="text-align:center;padding:20px;color:var(--slate-400);font-size:.85rem;">No parts found</p>';
+    return;
+  }
+  
+  document.getElementById('partSearchResults').innerHTML = results.map(p => `
+    <div onclick="addPartToInvoice('${p.id}', '${p.name.replace(/'/g, "\\'")}', ${p.quantity}, ${p.price})" 
+         style="padding:12px;border-bottom:1px solid var(--slate-200);cursor:pointer;transition:background 0.2s;"
+         onmouseover="this.style.background='var(--slate-50)'"
+         onmouseout="this.style.background='white'">
+      <div style="font-weight:600;color:var(--slate-800);">${p.name}</div>
+      <div style="font-size:.75rem;color:var(--slate-500);margin-top:2px;">
+        ${p.brand || ''} ${p.part_model || ''} • ${p.quantity} available • $${parseFloat(p.price).toFixed(2)}
+      </div>
+    </div>
+  `).join('');
+}
+
+function addPartToInvoice(partId, partName, availableQty, unitPrice) {
+  // Check if already in invoice
+  if (invoiceItems.find(item => item.part_id === partId)) {
+    showToast('This part is already in the invoice', true);
+    return;
+  }
+  
+  invoiceItems.push({
+    id: null, // New item, no transaction ID yet
+    part_id: partId,
+    part_name: partName,
+    quantity: 1,
+    unit_price: parseFloat(unitPrice),
+    amount: parseFloat(unitPrice),
+    available_qty: parseInt(availableQty)
+  });
+  
+  renderInvoiceItems();
+  closeModal('addItemModal');
+  showToast('Item added to invoice');
+}
+
+function submitInvoiceEdit() {
+  const invoiceNumber = document.getElementById('editInvoiceNumber').value;
+  const customerName = document.getElementById('invoiceCustomer').value;
+  const contactNumber = document.getElementById('invoiceContact').value;
+  const notes = document.getElementById('invoiceNotes').value;
+  
+  if (invoiceItems.length === 0) {
+    showToast('Invoice must have at least one item', true);
+    return;
+  }
+  
+  const payload = {
+    customer_name: customerName,
+    contact_number: contactNumber,
+    notes: notes,
+    items: invoiceItems.map(item => ({
+      id: item.id,
+      part_id: item.part_id,
+      quantity: item.quantity,
+      amount: item.amount
+    }))
+  };
+  
+  showToast('Saving changes...');
+  
+  fetch(`/inventory/api/transactions/invoice/${invoiceNumber}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  })
+  .then(r => r.json())
+  .then(res => {
+    if (res.success) {
+      showToast('Invoice updated successfully!');
+      closeModal('editTxModal');
+      setTimeout(() => location.reload(), 800);
+    } else {
+      showToast(res.error || 'Update failed', true);
+    }
+  })
+  .catch(err => {
+    showToast('Network error: ' + err.message, true);
+  });
+}
+
+function submitEditTransaction(e) {
+  e.preventDefault();
+  const txId = document.getElementById('editTxId').value;
+  const data = {
+    quantity: parseInt(document.getElementById('editTxQty').value),
+    amount: parseFloat(document.getElementById('editTxAmount').value),
+    customer_name: document.getElementById('editTxCustomer').value,
+    contact_number: document.getElementById('editTxContact').value,
+    notes: document.getElementById('editTxNotes').value
+  };
+
+  fetch(`/inventory/api/transactions/${txId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  })
+  .then(r => r.json())
+  .then(res => {
+    if (res.success) {
+      showToast('Transaction updated!');
+      closeModal('editTxModal');
+      setTimeout(() => location.reload(), 800);
+    } else {
+      showToast(res.error || 'Update failed', true);
+    }
+  })
+  .catch(err => {
+    showToast('Network error: ' + err.message, true);
+  });
+}
+
+function deleteTransaction(txId, btn) {
+  if (!confirm('Delete this transaction? This will restore the inventory quantity.')) return;
+  
+  fetch(`/inventory/api/transactions/${txId}`, { method: 'DELETE' })
+    .then(r => r.json())
+    .then(res => {
+      if (res.success) {
+        btn.closest('tr').remove();
+        showToast('Transaction deleted and inventory restored.');
+      } else {
+        showToast(res.error || 'Delete failed', true);
+      }
+    })
+    .catch(err => {
+      showToast('Network error: ' + err.message, true);
+    });
+}
+
+function printTransaction(txId) {
+  fetch(`/inventory/api/transactions/${txId}/print`)
+    .then(r => r.json())
+    .then(res => {
+      if (res.success) {
+        printInvoice(res.invoice);
+      } else {
+        showToast(res.error || 'Failed to load transaction', true);
+      }
+    })
+    .catch(err => {
+      showToast('Network error: ' + err.message, true);
+    });
+}
+</script>
+{% endblock %}

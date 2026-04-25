@@ -1,0 +1,767 @@
+
+{% extends "base.html" %}
+{% block title %} — Inventory{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2 class="page-title">Parts Catalog</h2>
+    <p class="page-sub">Search by company, vehicle, category, model, or part name.</p>
+  </div>
+  <div style="display:flex;gap:12px;align-items:center;">
+    <button class="btn btn-primary" onclick="openModal('addPartModal')">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+      Log Inbound Part
+    </button>
+  </div>
+</div>
+
+<!-- Floating Cart Button -->
+<button id="floatingCart" class="floating-cart-btn" onclick="openCartModal()" style="display:none;" title="View Cart">
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/>
+    <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>
+  </svg>
+  <span id="floatingCartBadge" class="floating-cart-badge">0</span>
+</button>
+
+<!-- ── Summary strip ──────────────────────────────────────────────────────── -->
+<div class="stats-grid" style="grid-template-columns:repeat(3,1fr);">
+  <div class="stat-card">
+    <span class="stat-label">Total Part Types</span>
+    <div class="stat-bottom"><span class="stat-value" id="statTypes">{{ parts|length }}</span></div>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">Units In Stock</span>
+    <div class="stat-bottom">
+      <span class="stat-value" id="statUnits">{{ parts|sum(attribute='quantity') }}</span>
+      <span class="stat-trend up">available</span>
+    </div>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">Out of Stock</span>
+    <div class="stat-bottom">
+      <span class="stat-value" id="statOOS">{{ parts|selectattr('status','eq','out_of_stock')|list|length }}</span>
+      <span class="stat-trend down">need restock</span>
+    </div>
+  </div>
+</div>
+
+<!-- ── Cascading Search Panel ─────────────────────────────────────────────── -->
+<div class="search-panel card">
+  <div class="search-panel-header">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+    <span>Smart Search</span>
+    <button class="search-reset-btn" onclick="resetSearch()" title="Clear all filters">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+      Reset
+    </button>
+  </div>
+
+  <div class="search-steps">
+
+    <!-- Step 1: Company -->
+    <div class="search-step" id="step-company">
+      <div class="step-label">
+        <span class="step-num">1</span>
+        <span>Company</span>
+        <span class="step-value" id="val-company"></span>
+      </div>
+      <div class="step-input-wrap">
+        <input type="text" id="inp-company" class="step-input" placeholder="e.g. Toyota, Honda, Ford..." oninput="onStepInput('company')" onfocus="onStepFocus('company')" autocomplete="off" />
+        <div class="suggestions-box hidden" id="sug-company"></div>
+      </div>
+    </div>
+
+    <div class="step-arrow">›</div>
+
+    <!-- Step 2: Vehicle Name -->
+    <div class="search-step" id="step-vehicle">
+      <div class="step-label">
+        <span class="step-num">2</span>
+        <span>Vehicle</span>
+        <span class="step-value" id="val-vehicle"></span>
+      </div>
+      <div class="step-input-wrap">
+        <input type="text" id="inp-vehicle" class="step-input" placeholder="e.g. Camry, Civic..." oninput="onStepInput('vehicle')" onfocus="onStepFocus('vehicle')" autocomplete="off" />
+        <div class="suggestions-box hidden" id="sug-vehicle"></div>
+      </div>
+    </div>
+
+    <div class="step-arrow">›</div>
+
+    <!-- Step 3: Category -->
+    <div class="search-step" id="step-category">
+      <div class="step-label">
+        <span class="step-num">3</span>
+        <span>Category</span>
+        <span class="step-value" id="val-category"></span>
+      </div>
+      <div class="step-input-wrap">
+        <input type="text" id="inp-category" class="step-input" placeholder="e.g. Engine, Brakes..." oninput="onStepInput('category')" onfocus="onStepFocus('category')" autocomplete="off" />
+        <div class="suggestions-box hidden" id="sug-category"></div>
+      </div>
+    </div>
+
+    <div class="step-arrow">›</div>
+
+    <!-- Step 4: Part Model -->
+    <div class="search-step" id="step-model">
+      <div class="step-label">
+        <span class="step-num">4</span>
+        <span>Part Model</span>
+        <span class="step-value" id="val-model"></span>
+      </div>
+      <div class="step-input-wrap">
+        <input type="text" id="inp-model" class="step-input" placeholder="e.g. AL-0124, KYB-334816..." oninput="onStepInput('model')" onfocus="onStepFocus('model')" autocomplete="off" />
+        <div class="suggestions-box hidden" id="sug-model"></div>
+      </div>
+    </div>
+
+    <div class="step-arrow">›</div>
+
+    <!-- Step 5: Part Name -->
+    <div class="search-step" id="step-part">
+      <div class="step-label">
+        <span class="step-num">5</span>
+        <span>Part Name</span>
+        <span class="step-value" id="val-part"></span>
+      </div>
+      <div class="step-input-wrap">
+        <input type="text" id="inp-part" class="step-input" placeholder="e.g. Alternator, Radiator..." oninput="onStepInput('part')" onfocus="onStepFocus('part')" autocomplete="off" />
+        <div class="suggestions-box hidden" id="sug-part"></div>
+      </div>
+    </div>
+
+  </div><!-- /.search-steps -->
+
+  <!-- Popular suggestions strip -->
+  <div id="popularStrip" class="popular-strip">
+    <span class="popular-label">Popular:</span>
+    <div id="popularChips" class="popular-chips"></div>
+  </div>
+
+</div><!-- /.search-panel -->
+
+<!-- ── Parts Table ─────────────────────────────────────────────────────────── -->
+<div class="card">
+
+  <!-- Quick filter bar -->
+  <div class="filter-bar">
+    <div class="search-wrap">
+      <span class="search-icon">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      </span>
+      <input type="text" id="quickSearch" class="search-input" placeholder="Search part name, brand, model no..." oninput="applyTableFilters()" />
+    </div>
+    <div class="filter-select-wrap">
+      <span class="filter-icon">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+      </span>
+      <select id="quickCategory" class="filter-select" onchange="applyTableFilters()">
+        <option value="">All Categories</option>
+        {% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+      </select>
+      <span class="chevron-icon">▾</span>
+    </div>
+    <div class="filter-select-wrap">
+      <select id="quickStatus" class="filter-select" onchange="applyTableFilters()" style="padding-left:12px;">
+        <option value="">All Status</option>
+        <option value="available">Available</option>
+        <option value="out_of_stock">Out of Stock</option>
+        <option value="damaged">Damaged</option>
+      </select>
+      <span class="chevron-icon">▾</span>
+    </div>
+    <button class="btn btn-sm btn-outline" onclick="clearQuickFilters()" title="Clear quick filters">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+      Clear
+    </button>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table" id="partsTable">
+      <thead>
+        <tr>
+          <th style="width:68px;">Image</th>
+          <th>Part Name</th>
+          <th>Brand / Model No.</th>
+          <th>Source Vehicle</th>
+          <th>Category</th>
+          <th>Condition</th>
+          <th>Location</th>
+          <th class="text-right">Unit Price</th>
+          <th class="text-center">Stock</th>
+          <th class="text-right">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="partsBody">
+        {% for p in parts %}
+        <tr data-id="{{ p.id }}"
+            data-name="{{ p.name|lower }}"
+            data-brand="{{ (p.brand or '')|lower }}"
+            data-model="{{ (p.part_model or '')|lower }}"
+            data-category="{{ p.category }}"
+            data-status="{{ p.status }}"
+            data-company="{{ (p.vehicle_make or '')|lower }}"
+            data-vehicle="{{ (p.vehicle_model or '')|lower }}">
+
+          <td>
+            {% if p.image_path %}
+            <div class="part-thumb" onclick="openLightbox('/inventory/static/uploads/{{ p.image_path }}','{{ p.name }}{% if p.brand %} — {{ p.brand }}{% endif %}')" title="Click to enlarge">
+              <img src="/inventory/static/uploads/{{ p.image_path }}" alt="{{ p.name }}" />
+              <div class="thumb-overlay"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6"/><path d="M8 11h6"/></svg></div>
+            </div>
+            {% else %}
+            <div class="part-thumb part-thumb-empty" onclick="triggerUpload('{{ p.id }}')" title="Upload image">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+              <span>Photo</span>
+              <input type="file" id="upload-{{ p.id }}" accept="image/*" style="display:none" onchange="uploadImage('{{ p.id }}', this)" />
+            </div>
+            {% endif %}
+          </td>
+
+          <td>
+            <span class="td-name">{{ p.name }}</span>
+            <div class="td-sub {{ p.status }}">{{ p.status|replace('_',' ') }}</div>
+          </td>
+
+          <td>
+            {% if p.brand or p.part_model %}
+            <span style="font-weight:700;color:var(--slate-800);font-size:.82rem;">{{ p.brand or '—' }}</span>
+            {% if p.part_model %}<div class="td-mono" style="font-size:.7rem;color:var(--slate-400);">{{ p.part_model }}</div>{% endif %}
+            {% else %}<span style="color:var(--slate-300);">—</span>{% endif %}
+          </td>
+
+          <td>
+            {% if p.vehicle_make %}
+            <span style="font-size:.82rem;font-weight:600;color:var(--slate-700);">{{ p.vehicle_year }} {{ p.vehicle_make }}</span>
+            <div style="font-size:.72rem;color:var(--slate-400);">{{ p.vehicle_model }}</div>
+            {% else %}<span style="color:var(--slate-300);">—</span>{% endif %}
+          </td>
+
+          <td style="color:var(--slate-500);font-weight:500;font-size:.82rem;">{{ p.category }}</td>
+          <td><span class="badge badge-gray">{{ p.condition }}</span></td>
+          <td class="td-mono">{{ p.location or '—' }}</td>
+          <td class="text-right td-price">${{ "%.2f"|format(p.price) }}</td>
+          <td class="text-center">
+            {% set qty = p.quantity|int %}
+            {% if qty == 0 %}<span class="qty-badge qty-zero">0</span>
+            {% elif qty <= 2 %}<span class="qty-badge qty-low">{{ qty }}</span>
+            {% else %}<span class="qty-badge qty-ok">{{ qty }}</span>{% endif %}
+          </td>
+          <td class="text-right">
+            <div class="row-actions">
+              {% if p.image_path %}
+              <button class="btn-icon" onclick="triggerUpload('{{ p.id }}')" title="Replace image">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                <input type="file" id="upload-{{ p.id }}" accept="image/*" style="display:none" onchange="uploadImage('{{ p.id }}', this)" />
+              </button>
+              {% endif %}
+              {% if p.status == 'available' %}
+              <button class="btn btn-sm btn-success" onclick="openSellModal('{{ p.id }}','{{ p.name }}',{{ p.quantity }},{{ p.price }})">Out</button>
+              {% endif %}
+              <button class="btn btn-sm btn-outline" onclick="openRestockModal('{{ p.id }}','{{ p.name }}')">+In</button>
+              <button class="btn-icon" onclick="deletePart('{{ p.id }}', this)" title="Delete">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+              </button>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10" class="empty-msg">No parts found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div id="noResults" class="empty-msg hidden">No parts match your search. <a href="#" onclick="resetSearch();return false;">Clear filters</a></div>
+</div>
+
+<!-- ── Lightbox ────────────────────────────────────────────────────────────── -->
+<div id="lightbox" class="lightbox hidden" onclick="closeLightbox()">
+  <div class="lightbox-inner" onclick="event.stopPropagation()">
+    <button class="lightbox-close" onclick="closeLightbox()">&times;</button>
+    <img id="lightboxImg" src="" alt="" />
+    <p id="lightboxCaption"></p>
+  </div>
+</div>
+
+<!-- ── Add Part Modal ─────────────────────────────────────────────────────── -->
+<div id="addPartModal" class="modal-overlay hidden">
+  <div class="modal-backdrop" onclick="closeModal('addPartModal')"></div>
+  <div class="modal-box" style="max-width:520px;">
+    <div class="modal-header">
+      <h3 class="modal-title">Stock IN — Log Inbound Part</h3>
+      <button class="modal-close" onclick="closeModal('addPartModal')">&times;</button>
+    </div>
+    <form class="modal-body" onsubmit="submitAddPart(event)">
+      <div class="form-group">
+        <label class="form-label">Part Name *</label>
+        <input type="text" name="name" class="form-input" required placeholder="e.g. Alternator" />
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Brand</label>
+          <input type="text" name="brand" class="form-input" placeholder="e.g. Bosch, Denso, OEM" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Part Model / OEM No.</label>
+          <input type="text" name="part_model" class="form-input mono" placeholder="e.g. AL-2345" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Category *</label>
+          <select name="category" class="form-select" required>
+            <option value="Engine">Engine</option>
+            <option value="Body">Body</option>
+            <option value="Electrical">Electrical</option>
+            <option value="Transmission">Transmission</option>
+            <option value="Suspension">Suspension</option>
+            <option value="Interior">Interior</option>
+            <option value="Brakes">Brakes</option>
+            <option value="Cooling">Cooling</option>
+            <option value="Exhaust">Exhaust</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Quantity *</label>
+          <input type="number" name="quantity" class="form-input" min="1" value="1" required />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Unit Price ($) *</label>
+          <input type="number" name="price" class="form-input" min="0" step="0.01" required placeholder="0.00" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Condition</label>
+          <select name="condition" class="form-select">
+            <option value="excellent">Excellent</option>
+            <option value="good" selected>Good</option>
+            <option value="fair">Fair</option>
+            <option value="for-parts">For Parts</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Location</label>
+          <input type="text" name="location" class="form-input mono" placeholder="e.g. Shelf A-12" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Source Vehicle</label>
+          <select name="vehicle_id" class="form-select">
+            <option value="">— Select —</option>
+            {% for v in vehicles %}
+            <option value="{{ v.id }}">{{ v.year }} {{ v.make }} {{ v.model }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Part Image (optional)</label>
+        <div class="upload-drop-zone" onclick="document.getElementById('newPartImage').click()">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+          <span id="dropZoneLabel">Click to select image</span>
+          <input type="file" id="newPartImage" accept="image/*" style="display:none" onchange="previewNewImage(this)" />
+        </div>
+        <img id="newPartPreview" src="" alt="" style="display:none;margin-top:8px;max-height:100px;border-radius:6px;border:1px solid var(--slate-200);" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Notes</label>
+        <input type="text" name="notes" class="form-input" placeholder="e.g. Extracted from Toyota Camry" />
+      </div>
+      <button type="submit" class="form-submit">Register Stock IN</button>
+    </form>
+  </div>
+</div>
+
+<!-- ── Sell Modal (Cart + Invoice) ────────────────────────────────────────── -->
+<div id="sellModal" class="modal-overlay hidden">
+  <div class="modal-backdrop" onclick="closeModal('sellModal')"></div>
+  <div class="modal-box" style="max-width:580px;">
+    <div class="modal-header">
+      <h3 class="modal-title">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+        Shopping Cart
+      </h3>
+      <button class="modal-close" onclick="closeModal('sellModal')">&times;</button>
+    </div>
+
+    <div style="padding:0 22px 0;">
+
+      <!-- Customer info -->
+      <div style="padding:16px 0 12px;border-bottom:1px solid var(--slate-100);">
+        <div class="form-row" style="margin:0;">
+          <div class="form-group">
+            <label class="form-label">Customer Name</label>
+            <input type="text" id="cartCustomer" class="form-input" placeholder="Customer name (optional)" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Contact Number</label>
+            <input type="tel" id="cartContact" class="form-input" placeholder="e.g. 0300-1234567" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Cart items -->
+      <div id="cartItemsWrap" style="padding:10px 0;min-height:60px;">
+        <table style="width:100%;border-collapse:collapse;font-size:.82rem;" id="cartTable">
+          <thead id="cartTableHead" style="display:none;">
+            <tr style="border-bottom:1px solid var(--slate-100);">
+              <th style="text-align:left;padding:6px 4px;font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--slate-400);">Part</th>
+              <th style="text-align:center;padding:6px 4px;font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--slate-400);">Qty</th>
+              <th style="text-align:right;padding:6px 4px;font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--slate-400);">Unit</th>
+              <th style="text-align:right;padding:6px 4px;font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--slate-400);">Total</th>
+              <th style="width:28px;"></th>
+            </tr>
+          </thead>
+          <tbody id="cartRows"></tbody>
+        </table>
+        <p id="cartEmpty" style="text-align:center;color:var(--slate-300);font-size:.8rem;padding:16px 0;">Cart is empty — click <strong>Out</strong> on any part to add it.</p>
+      </div>
+
+      <!-- Grand total + actions -->
+      <div style="border-top:2px solid var(--slate-200);padding:14px 0 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <div>
+          <span style="font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--slate-400);">Grand Total</span>
+          <div style="font-size:1.5rem;font-weight:800;color:var(--slate-900);letter-spacing:-.02em;" id="cartGrandTotal">$0.00</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-outline btn-sm" onclick="closeModal('sellModal')">Cancel</button>
+          <button class="btn btn-success" id="cartConfirmBtn" onclick="confirmCart()" disabled>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            Confirm &amp; Print Invoice
+          </button>
+        </div>
+      </div>
+
+    </div><!-- /padding wrap -->
+  </div>
+</div>
+
+<!-- ── Restock Modal ──────────────────────────────────────────────────────── -->
+<div id="restockModal" class="modal-overlay hidden">
+  <div class="modal-backdrop" onclick="closeModal('restockModal')"></div>
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title">Stock IN — Restock</h3>
+      <button class="modal-close" onclick="closeModal('restockModal')">&times;</button>
+    </div>
+    <form class="modal-body" onsubmit="submitRestock(event)">
+      <input type="hidden" id="restockPartId" />
+      <div class="form-group">
+        <label class="form-label">Part</label>
+        <input type="text" id="restockPartName" class="form-input" readonly />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Quantity to Add *</label>
+        <input type="number" name="quantity" class="form-input" min="1" value="1" required />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Notes</label>
+        <input type="text" name="notes" class="form-input" placeholder="e.g. New batch from Honda Civic" />
+      </div>
+      <button type="submit" class="form-submit">Confirm Stock IN</button>
+    </form>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/cart.js') }}"></script>
+<script>
+// ── State ─────────────────────────────────────────────────────────────────────
+const filters = { company:'', vehicle:'', category:'', model:'', part:'' };
+const KEY_MAP  = { company:'companies', vehicle:'vehicle_names', category:'categories', model:'part_models', part:'part_names' };
+let   debounceTimer = null;
+let   activeStep    = null;
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  loadPopular();
+
+  // Close dropdown when clicking anywhere outside the search panel
+  document.addEventListener('mousedown', e => {
+    if (!e.target.closest('.search-panel')) {
+      closeAllSuggestions();
+    }
+  });
+});
+
+// ── Fuzzy match: every char in query appears in order inside text ─────────────
+function fuzzyMatch(text, query) {
+  if (!query) return true;
+  text  = text.toLowerCase();
+  query = query.toLowerCase();
+  // First try simple substring (handles "toy" → "toyota")
+  if (text.includes(query)) return true;
+  // Then try fuzzy: each char of query must appear in order
+  let ti = 0;
+  for (let qi = 0; qi < query.length; qi++) {
+    ti = text.indexOf(query[qi], ti);
+    if (ti === -1) return false;
+    ti++;
+  }
+  return true;
+}
+
+// ── Fetch options from API ────────────────────────────────────────────────────
+async function getOptions() {
+  const p = new URLSearchParams();
+  if (filters.company)  p.set('company',      filters.company);
+  if (filters.vehicle)  p.set('vehicle_name', filters.vehicle);
+  if (filters.category) p.set('category',     filters.category);
+  if (filters.model)    p.set('part_model',   filters.model);
+  const res = await fetch('/inventory/api/search/options?' + p);
+  return res.json();
+}
+
+// ── Popular strip ─────────────────────────────────────────────────────────────
+async function loadPopular() {
+  const data = await getOptions();
+  const wrap = document.getElementById('popularChips');
+  wrap.innerHTML = '';
+  (data.popular || []).forEach(p => {
+    const chip = document.createElement('button');
+    chip.className = 'popular-chip';
+    chip.innerHTML = `<strong>${p.name}</strong><span>${p.company} · ${p.vehicle_name}</span>`;
+    chip.addEventListener('mousedown', e => { e.preventDefault(); applyPopular(p); });
+    wrap.appendChild(chip);
+  });
+}
+
+function applyPopular(p) {
+  setFilter('company',  p.company);
+  setFilter('vehicle',  p.vehicle_name);
+  setFilter('category', p.category);
+  setFilter('model',    p.part_model || '');
+  setFilter('part',     p.name);
+  closeAllSuggestions();
+  applyTableFilters();
+}
+
+// ── On focus: show all options for this step ──────────────────────────────────
+async function onStepFocus(step) {
+  activeStep = step;
+  const data  = await getOptions();
+  const typed = document.getElementById('inp-' + step).value.trim();
+  const items = (data[KEY_MAP[step]] || []).filter(i => fuzzyMatch(i.value || '', typed));
+  renderDropdown(step, items);
+}
+
+// ── On input: debounce then re-render ─────────────────────────────────────────
+function onStepInput(step) {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(async () => {
+    const data  = await getOptions();
+    const typed = document.getElementById('inp-' + step).value.trim();
+    const items = (data[KEY_MAP[step]] || []).filter(i => fuzzyMatch(i.value || '', typed));
+    renderDropdown(step, items);
+  }, 120);
+}
+
+// ── Render dropdown — uses fixed positioning to escape all overflow clips ─────
+function renderDropdown(step, items) {
+  // Hide all other dropdowns first
+  document.querySelectorAll('.suggestions-box').forEach(b => {
+    if (b.id !== 'sug-' + step) b.classList.add('hidden');
+  });
+
+  const box   = document.getElementById('sug-' + step);
+  const input = document.getElementById('inp-' + step);
+
+  // Position the box using fixed coords so it escapes overflow:hidden parents
+  const rect = input.getBoundingClientRect();
+  box.style.position = 'fixed';
+  box.style.top      = (rect.bottom + 6) + 'px';
+  box.style.left     = rect.left + 'px';
+  box.style.width    = Math.max(rect.width, 220) + 'px';
+  box.style.zIndex   = '9999';
+
+  if (!items.length) {
+    box.innerHTML = '<div class="sug-empty">No matches found</div>';
+    box.classList.remove('hidden');
+    return;
+  }
+
+  box.innerHTML = '';
+  items.slice(0, 12).forEach(item => {
+    const div = document.createElement('div');
+    div.className = 'sug-item';
+
+    let meta = '';
+    if (step === 'vehicle' && item.year)
+      meta = `<span class="sug-meta">${item.year}</span>`;
+    if (step === 'model' && item.brand)
+      meta = `<span class="sug-meta">${item.brand}</span>`;
+    if (step === 'part' && item.brand)
+      meta = `<span class="sug-meta">${item.brand}${item.part_model ? ' · ' + item.part_model : ''}</span>`;
+
+    const count = item.part_count
+      ? `<span class="sug-count">${item.part_count} part${item.part_count > 1 ? 's' : ''}</span>`
+      : '';
+
+    div.innerHTML = `<span class="sug-label">${item.value}</span>${meta}${count}`;
+
+    // mousedown fires before blur — this is the key fix
+    div.addEventListener('mousedown', e => {
+      e.preventDefault();
+      pickSuggestion(step, item.value);
+    });
+
+    box.appendChild(div);
+  });
+
+  box.classList.remove('hidden');
+}
+
+// ── Pick a suggestion ─────────────────────────────────────────────────────────
+function pickSuggestion(step, value) {
+  setFilter(step, value);
+  closeAllSuggestions();
+
+  // Clear all downstream steps
+  const order = ['company', 'vehicle', 'category', 'model', 'part'];
+  order.slice(order.indexOf(step) + 1).forEach(s => setFilter(s, ''));
+
+  applyTableFilters();
+}
+
+// ── Set / clear a filter ──────────────────────────────────────────────────────
+function setFilter(step, value) {
+  filters[step] = value;
+  document.getElementById('inp-' + step).value = value;
+  const badge = document.getElementById('val-' + step);
+  badge.textContent   = value;
+  badge.style.display = value ? 'inline' : 'none';
+}
+
+function closeAllSuggestions() {
+  document.querySelectorAll('.suggestions-box').forEach(b => b.classList.add('hidden'));
+}
+
+// ── Reset ─────────────────────────────────────────────────────────────────────
+function resetSearch() {
+  ['company', 'vehicle', 'category', 'model', 'part'].forEach(s => setFilter(s, ''));
+  closeAllSuggestions();
+  clearQuickFilters(); // also clears quick bar and re-runs filter
+  loadPopular();
+}
+
+// ── Filter table rows — combines smart search + quick filter bar ──────────────
+function applyTableFilters() {
+  const rows = document.querySelectorAll('#partsBody tr[data-id]');
+  let visible = 0;
+
+  // Quick filter bar values
+  const qSearch   = (document.getElementById('quickSearch')?.value   || '').toLowerCase().trim();
+  const qCategory = (document.getElementById('quickCategory')?.value || '');
+  const qStatus   = (document.getElementById('quickStatus')?.value   || '');
+
+  rows.forEach(row => {
+    // Smart search filters (cascading)
+    const smartOk =
+      (!filters.company  || fuzzyMatch(row.dataset.company  || '', filters.company))  &&
+      (!filters.vehicle  || fuzzyMatch(row.dataset.vehicle  || '', filters.vehicle))  &&
+      (!filters.category || fuzzyMatch(row.dataset.category || '', filters.category)) &&
+      (!filters.model    || fuzzyMatch(row.dataset.model    || '', filters.model))    &&
+      (!filters.part     || fuzzyMatch(row.dataset.name     || '', filters.part));
+
+    // Quick filter bar
+    const quickOk =
+      (!qSearch   || (row.dataset.name  + ' ' + row.dataset.brand + ' ' + row.dataset.model).includes(qSearch)) &&
+      (!qCategory || row.dataset.category === qCategory) &&
+      (!qStatus   || row.dataset.status   === qStatus);
+
+    const ok = smartOk && quickOk;
+    row.style.display = ok ? '' : 'none';
+    if (ok) visible++;
+  });
+
+  document.getElementById('noResults').classList.toggle('hidden', visible > 0);
+}
+
+function clearQuickFilters() {
+  document.getElementById('quickSearch').value   = '';
+  document.getElementById('quickCategory').value = '';
+  document.getElementById('quickStatus').value   = '';
+  applyTableFilters();
+}
+
+// ── Lightbox ──────────────────────────────────────────────────────────────────
+function openLightbox(src, caption) {
+  document.getElementById('lightboxImg').src = src;
+  document.getElementById('lightboxCaption').textContent = caption;
+  document.getElementById('lightbox').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+function closeLightbox() {
+  document.getElementById('lightbox').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeLightbox(); closeAllSuggestions(); } });
+
+// ── Image upload ──────────────────────────────────────────────────────────────
+function triggerUpload(pid) { document.getElementById('upload-' + pid).click(); }
+function uploadImage(pid, input) {
+  if (!input.files[0]) return;
+  const fd = new FormData();
+  fd.append('image', input.files[0]);
+  showToast('Uploading...');
+  fetch(`/inventory/api/parts/${pid}/image`, { method:'POST', body:fd })
+    .then(r => r.json()).then(res => {
+      if (res.success) { showToast('Image saved!'); setTimeout(() => location.reload(), 600); }
+      else showToast(res.error || 'Upload failed', true);
+    });
+}
+function previewNewImage(input) {
+  const file = input.files[0]; if (!file) return;
+  document.getElementById('newPartPreview').src = URL.createObjectURL(file);
+  document.getElementById('newPartPreview').style.display = 'block';
+  document.getElementById('dropZoneLabel').textContent = file.name;
+}
+
+// ── Restock modal ─────────────────────────────────────────────────────────────
+function openRestockModal(id, name) {
+  document.getElementById('restockPartId').value   = id;
+  document.getElementById('restockPartName').value = name;
+  openModal('restockModal');
+}
+
+// ── Submit handlers ───────────────────────────────────────────────────────────
+function submitAddPart(e) {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target).entries());
+  fetch('/inventory/api/parts', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data) })
+    .then(r => r.json()).then(res => {
+      if (!res.success) { showToast('Error: ' + (res.error || ''), true); return; }
+      const imgFile = document.getElementById('newPartImage').files[0];
+      if (imgFile) {
+        const fd = new FormData(); fd.append('image', imgFile);
+        fetch(`/inventory/api/parts/${res.id}/image`, { method:'POST', body:fd })
+          .then(() => { showToast('Part added!'); setTimeout(() => location.reload(), 600); });
+      } else { showToast('Part added!'); setTimeout(() => location.reload(), 600); }
+    });
+}
+function submitRestock(e) {
+  e.preventDefault();
+  const pid  = document.getElementById('restockPartId').value;
+  const data = Object.fromEntries(new FormData(e.target).entries());
+  fetch(`/inventory/api/parts/${pid}/restock`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data) })
+    .then(r => r.json()).then(res => {
+      if (res.success) { showToast('Restocked! New qty: ' + res.new_qty); setTimeout(() => location.reload(), 800); }
+      else showToast(res.error || 'Error', true);
+    });
+}
+function deletePart(id, btn) {
+  if (!confirm('Delete this part and all its transactions?')) return;
+  fetch(`/inventory/api/parts/${id}`, { method:'DELETE' }).then(r => r.json()).then(res => {
+    if (res.success) { btn.closest('tr').remove(); showToast('Deleted.'); }
+  });
+}
+</script>
+{% endblock %}

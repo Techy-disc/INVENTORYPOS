@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %} — Vehicles{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <h2 class="page-title">Inbound Log</h2>
+    <p class="page-sub italic">Monitor structural units arrived for reclamation.</p>
+  </div>
+  <button class="btn btn-dark" onclick="openModal('addVehicleModal')">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+    Inbound Unit
+  </button>
+</div>
+
+<div class="vehicle-grid" id="vehicleGrid">
+  {% for v in vehicles %}
+  <div class="vehicle-card" id="vc-{{ v.id }}">
+    <div class="vc-stripe {% if v.status=='extracted' %}green{% else %}blue{% endif %}"></div>
+    <div class="vc-body">
+      <div class="vc-top">
+        <div>
+          <h3 class="vc-title">{{ v.year }} {{ v.make }} {{ v.model }}</h3>
+          <div class="vc-meta">
+            <span># {{ v.vin or 'N/A' }}</span>
+            <span>&#128197; {{ v.intake_date[:10] }}</span>
+          </div>
+        </div>
+        <span class="badge {% if v.status=='extracted' %}badge-green{% elif v.status=='scrapped' %}badge-red{% else %}badge-blue{% endif %}">
+          {% if v.status=='extracted' %}
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+          {% else %}
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          {% endif %}
+          {{ v.status }}
+        </span>
+      </div>
+
+      <div class="vc-info">
+        {% if v.status == 'pending' %}
+        Vehicle awaiting part extraction. Mark as extracted once parts are logged in inventory.
+        {% else %}
+        Unit reclamation complete. Core inventory vectors updated and cataloged in central warehouse.
+        {% endif %}
+      </div>
+
+      <div class="vc-footer">
+        <span class="vc-id">UNIT::{{ v.id|upper }}</span>
+        <div style="display:flex;gap:8px;align-items:center;">
+          {% if v.status == 'pending' %}
+          <button class="btn-extract" onclick="markExtracted('{{ v.id }}')">
+            Extraction
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </button>
+          {% endif %}
+          <button class="btn-icon" onclick="deleteVehicle('{{ v.id }}')" title="Delete">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+
+  <!-- Add card -->
+  <div class="vehicle-add-card" onclick="openModal('addVehicleModal')">
+    <div class="add-icon-wrap">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2Z"/><path d="M7 17v2"/><path d="M17 17v2"/><path d="M3 11h18"/></svg>
+    </div>
+    <span class="add-label">New Reclamation Unit</span>
+  </div>
+</div>
+
+<!-- ── Add Vehicle Modal ───────────────────────────────────────────────────── -->
+<div id="addVehicleModal" class="modal-overlay hidden">
+  <div class="modal-backdrop" onclick="closeModal('addVehicleModal')"></div>
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title">Log Inbound Vehicle</h3>
+      <button class="modal-close" onclick="closeModal('addVehicleModal')">&times;</button>
+    </div>
+    <form class="modal-body" onsubmit="submitAddVehicle(event)">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Make *</label>
+          <input type="text" name="make" class="form-input" required placeholder="e.g. Toyota" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Model *</label>
+          <input type="text" name="model" class="form-input" required placeholder="e.g. Camry" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Year *</label>
+          <input type="number" name="year" class="form-input" required min="1980" max="2030" placeholder="e.g. 2015" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">VIN</label>
+          <input type="text" name="vin" class="form-input mono" placeholder="Vehicle Identification Number" />
+        </div>
+      </div>
+      <button type="submit" class="form-submit dark">Register Vehicle</button>
+    </form>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+function submitAddVehicle(e) {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target).entries());
+  fetch('/inventory/api/vehicles', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(data)
+  }).then(r=>r.json()).then(res => {
+    if (res.success) { showToast('Vehicle added!'); setTimeout(()=>location.reload(), 800); }
+    else showToast('Error', true);
+  });
+}
+function markExtracted(id) {
+  fetch(`/inventory/api/vehicles/${id}/extract`, {method:'POST'}).then(r=>r.json()).then(res => {
+    if (!res.success) return;
+    const card = document.getElementById('vc-' + id);
+    card.querySelector('.vc-stripe').className = 'vc-stripe green';
+    const badge = card.querySelector('.badge');
+    badge.className = 'badge badge-green';
+    badge.innerHTML = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> extracted`;
+    card.querySelector('.vc-info').textContent = 'Unit reclamation complete. Core inventory vectors updated and cataloged in central warehouse.';
+    const btn = card.querySelector('.btn-extract');
+    if (btn) btn.remove();
+    showToast('Marked as extracted!');
+  });
+}
+function deleteVehicle(id) {
+  if (!confirm('Delete this vehicle record?')) return;
+  fetch(`/inventory/api/vehicles/${id}`, {method:'DELETE'}).then(r=>r.json()).then(res => {
+    if (res.success) { document.getElementById('vc-'+id).remove(); showToast('Deleted.'); }
+  });
+}
+</script>
+{% endblock %}
